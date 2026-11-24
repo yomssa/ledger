@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>계좌 잔액 일지</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="잔액 일지">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#182120" media="(prefers-color-scheme: dark)">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+/* 통장처럼 한 줄 기둥: 위에 고정된 총액, 계좌 목록, 아래에 일별 기록과 백업 */
+:root {
+  --bg: #f3f5f4; --surface: #ffffff; --ink: #17201d; --muted: #66736e; --line: #dde3e0;
+  --accent: #1f6b5a; --accent-ink: #ffffff;
+  --up: #d6343f;   /* 증가: 빨강 (한국식) */
+  --down: #2a62d4; /* 감소: 파랑 */
+  --minus-bg: #fdeeee; --field: #f6f8f7;
+  --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1413; --surface: #182120; --ink: #e8eeeb; --muted: #93a19c; --line: #2a3533;
+    --accent: #5cc2a6; --accent-ink: #08201a; --up: #ff6b72; --down: #6f9bff;
+    --minus-bg: #34201f; --field: #111917; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.45;
+  -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none;
+}
+[hidden] { display: none !important; }
+.num { font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.wrap { max-width: 560px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+header.top { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top, 0px); }
+header.top .wrap { padding-block: 12px 12px; display: grid; gap: 10px; }
+.label { font-size: 12px; color: var(--muted); letter-spacing: .02em; }
+.total-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.total { font-size: 30px; font-weight: 700; letter-spacing: -.01em; }
+.chip { font-size: 13px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--field); white-space: nowrap; }
+.up { color: var(--up); } .down { color: var(--down); } .flat { color: var(--muted); }
+
+.datebar { display: flex; align-items: center; gap: 8px; }
+.datebar button.nav { width: 40px; height: 38px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 20px; line-height: 1; }
+.datebar button.nav:disabled { opacity: .35; cursor: default; }
+.datebar .date { flex: 1; text-align: center; font-weight: 600; position: relative; }
+.datebar .date input { position: absolute; inset: 0; opacity: 0; width: 100%; }
+.today-tag { font-size: 11px; font-weight: 600; color: var(--accent); margin-left: 6px; }
+
+main .wrap { padding-top: 18px; padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px)); display: grid; gap: 22px; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.sec-head h2 { font-size: 15px; margin: 0; font-weight: 700; }
+.btn { border: 0; border-radius: 10px; padding: 9px 14px; font-weight: 600; font-size: 14px; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); }
+.btn.danger { background: var(--minus-bg); color: var(--up); }
+.btn.quiet { background: var(--field); color: var(--ink); border: 1px solid var(--line); }
+
+.list { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.acct { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 14px; border-top: 1px solid var(--line); align-items: center; }
+.acct:first-child { border-top: 0; }
+.acct .who { min-width: 0; display: flex; gap: 10px; align-items: center; background: none; border: 0; padding: 0; text-align: left; }
+.badge { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--field); color: var(--accent); }
+.who .names { min-width: 0; }
+.who .bank { font-size: 12px; color: var(--muted); }
+.who .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-minus { font-size: 11px; font-weight: 600; color: var(--up); background: var(--minus-bg); padding: 1px 6px; border-radius: 6px; margin-left: 4px; vertical-align: 1px; }
+.amount { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.amount input { width: 9.5em; max-width: 42vw; text-align: right; font: inherit; font-size: 16px; font-weight: 600; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-variant-numeric: tabular-nums; }
+.amount input.neg { color: var(--up); }
+.won { color: var(--muted); font-size: 13px; }
+.acct .delta { grid-column: 2; text-align: right; font-size: 12px; }
+.acct .note { grid-column: 1; font-size: 12px; color: var(--muted); }
+
+.empty { padding: 28px 18px; text-align: center; color: var(--muted); display: grid; gap: 12px; justify-items: center; line-height: 1.6; }
+.statusline { font-size: 12px; color: var(--muted); text-align: center; }
+
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px 8px; margin-bottom: 10px; }
+.chart svg { width: 100%; height: 90px; display: block; }
+.chart .axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.hist-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 11px 14px; border-top: 1px solid var(--line); width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; text-align: left; }
+.hist-row:first-child { border-top: 0; }
+.hist-row.sel { background: var(--field); }
+.hist-row .d { font-weight: 600; }
+.hist-row .t { text-align: right; font-weight: 600; }
+.hist-row .c { grid-column: 2; text-align: right; font-size: 12px; }
+.hist-row .s { font-size: 12px; color: var(--muted); }
+.more { width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 11px; color: var(--accent); font-weight: 600; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.card p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.card .row-btns { justify-content: flex-start; }
+
+.scrim { position: fixed; inset: 0; background: rgba(10, 20, 17, .45); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+.sheet { width: 100%; max-width: 560px; background: var(--surface); border-radius: 18px 18px 0 0; padding: 18px max(18px, env(safe-area-inset-right, 0px)) calc(18px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); display: grid; gap: 14px; max-height: 92vh; overflow-y: auto; }
+.sheet h3 { margin: 0; font-size: 17px; }
+.field { display: grid; gap: 6px; }
+.field label { font-size: 13px; color: var(--muted); }
+.field input { font: inherit; font-size: 16px; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--field); color: var(--ink); width: 100%; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--field); padding: 4px; border-radius: 12px; }
+.seg button { border: 0; padding: 9px; border-radius: 9px; background: transparent; font-weight: 600; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.row-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.err { color: var(--up); font-size: 13px; }
+.confirm { background: var(--minus-bg); border-radius: 12px; padding: 12px; display: grid; gap: 10px; font-size: 14px; }
+@media (prefers-reduced-motion: no-preference) { .sheet { animation: rise .18s ease-out; } @keyframes rise { from { transform: translateY(24px); opacity: .6; } } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div>
+      <div class="label" id="totalLabel">총 잔액</div>
+      <div class="total-row">
+        <div class="total num" id="total">0원</div>
+        <div class="chip num flat" id="totalDelta">기록 없음</div>
+      </div>
+    </div>
+    <div class="datebar">
+      <button class="nav" id="prevDay" aria-label="이전 날">‹</button>
+      <div class="date"><span id="dateText"></span><span class="today-tag" id="todayTag">오늘</span>
+        <input type="date" id="datePick" aria-label="날짜 선택"></div>
+      <button class="nav" id="nextDay" aria-label="다음 날">›</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <section>
+      <div class="sec-head"><h2>계좌</h2><button class="btn primary" id="addBtn">+ 계좌 추가</button></div>
+      <div class="list" id="acctList"></div>
+    </section>
+    <section>
+      <div class="sec-head"><h2>일별 증감</h2></div>
+      <div class="chart" id="chart" hidden></div>
+      <div class="list" id="histList"></div>
+    </section>
+    <section>
+      <div class="sec-head"><h2>백업</h2></div>
+      <div class="card">
+        <p>기록은 이 폰 안에만 저장됩니다. 폰을 바꾸거나 앱을 지우기 전에 백업 파일을 저장해 두세요. 백업을 불러오면 지금 기록이 백업 내용으로 바뀝니다.</p>
+        <div class="row-btns">
+          <button class="btn quiet" type="button" id="exportBtn">백업 저장</button>
+          <button class="btn quiet" type="button" id="importBtn">백업 불러오기</button>
+          <input type="file" id="importFile" accept=".json,application/json" hidden>
+        </div>
+        <div class="confirm" id="importConfirm" hidden>
+          <div id="importMsg"></div>
+          <div class="row-btns">
+            <button class="btn quiet" type="button" id="importCancel">취소</button>
+            <button class="btn danger" type="button" id="importOk">바꾸기</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div class="statusline" id="status"></div>
+  </div>
+</main>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<datalist id="banks">
+  <option value="KB국민은행"></option><option value="신한은행"></option><option value="우리은행"></option>
+  <option value="하나은행"></option><option value="NH농협은행"></option><option value="IBK기업은행"></option>
+  <option value="카카오뱅크"></option><option value="토스뱅크"></option><option value="케이뱅크"></option>
+  <option value="SC제일은행"></option><option value="iM뱅크"></option><option value="부산은행"></option>
+  <option value="경남은행"></option><option value="광주은행"></option><option value="전북은행"></option>
+  <option value="새마을금고"></option><option value="신협"></option><option value="우체국"></option>
+  <option value="수협은행"></option><option value="증권사 CMA"></option>
+</datalist>
+
+<script>
+(function () {
+  "use strict";
+  // ---------- state ----------
+  const LS_KEY = "balance-v1";
+  let accounts = [];   // [{id, bank, name, type: 'normal'|'minus'}]
+  let days = {};       // { 'YYYY-MM-DD': { balances: {accId: number} } }
+  let selDate = todayStr();
+  let histLimit = 60;
+
+  const $ = (id) => document.getElementById(id);
+  function el(tag, attrs, ...kids) {
+    const n = document.createElement(tag);
+    if (attrs) for (const k in attrs) {
+      if (k === "class") n.className = attrs[k];
+      else if (k === "text") n.textContent = attrs[k];
+      else if (k.startsWith("on")) n.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) n.setAttribute(k, attrs[k]);
+    }
+    for (const c of kids) if (c != null) n.append(c);
+    return n;
+  }
+
+  // ---------- dates & numbers ----------
+  function pad(n) { return String(n).padStart(2, "0"); }
+  function todayStr() { const d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function shift(ds, n) { const [y, m, d] = ds.split("-").map(Number); const t = new Date(y, m - 1, d + n); return t.getFullYear() + "-" + pad(t.getMonth() + 1) + "-" + pad(t.getDate()); }
+  const WD = ["일", "월", "화", "수", "목", "금", "토"];
+  function niceDate(ds) {
+    const [y, m, d] = ds.split("-").map(Number); const t = new Date(y, m - 1, d);
+    return (y !== new Date().getFullYear() ? y + "년 " : "") + m + "월 " + d + "일 (" + WD[t.getDay()] + ")";
+  }
+  function fmt(n) { return Math.round(n).toLocaleString("ko-KR"); }
+  function won(n) { return (n < 0 ? "−" : "") + fmt(Math.abs(n)) + "원"; }
+  function deltaInfo(d) {
+    if (d == null) return { text: "기록 없음", cls: "flat" };
+    if (d === 0) return { text: "변동 없음", cls: "flat" };
+    return d > 0 ? { text: "▲ " + fmt(d) + "원", cls: "up" } : { text: "▼ " + fmt(-d) + "원", cls: "down" };
+  }
+  function parseAmt(s) {
+    const str = String(s).trim();
+    const neg = /^[-−–]/.test(str);
+    const digits = str.replace(/[^0-9]/g, "");
+    if (digits === "") return null;
+    const n = Number(digits);
+    return neg && n !== 0 ? -n : n;
+  }
+  function cleanTyping(s) {
+    const str = String(s);
+    const neg = /^\s*[-−–]/.test(str);
+    return (neg ? "-" : "") + str.replace(/[^0-9]/g, "");
+  }
+  function signedFmt(n) { return (n < 0 ? "-" : "") + fmt(Math.abs(n)); }
+  function uid() { return "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  // ---------- ledger math ----------
+  let datesCache = null;
+  function sortedDates() { return datesCache || (datesCache = Object.keys(days).sort()); }
+  function balanceOn(accId, date) {
+    const ds = sortedDates();
+    for (let i = ds.length - 1; i >= 0; i--) {
+      if (ds[i] > date) continue;
+      const b = days[ds[i]].balances || {};
+      if (typeof b[accId] === "number") return { value: b[accId], exact: ds[i] === date };
+    }
+    return null;
+  }
+  function totalOn(date) {
+    let sum = 0, any = false;
+    for (const a of accounts) { const b = balanceOn(a.id, date); if (b) { sum += b.value; any = true; } }
+    return any ? sum : null;
+  }
+  // 첫 기록일부터 오늘까지 모든 날: 입력 없는 날은 이전 잔액 유지
+  function allDates() {
+    const ds = sortedDates();
+    if (!ds.length) return [];
+    const end = ds[ds.length - 1] > todayStr() ? ds[ds.length - 1] : todayStr();
+    const out = [];
+    for (let d = ds[0]; d <= end && out.length < 3700; d = shift(d, 1)) out.push(d);
+    return out;
+  }
+  function prevDayOf(date) {
+    const ds = sortedDates();
+    if (!ds.length || ds[0] >= date) return null;
+    return shift(date, -1);
+  }
+
+  // ---------- storage (이 폰 안에만) ----------
+  function sanitize(data) {
+    const acc = Array.isArray(data && data.accounts) ? data.accounts.filter((a) => a && a.id && typeof a.bank === "string" && typeof a.name === "string")
+      .map((a) => ({ id: String(a.id), bank: a.bank, name: a.name, type: a.type === "minus" ? "minus" : "normal" })) : [];
+    const out = {};
+    const src = (data && data.days) || {};
+    for (const k of Object.keys(src)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) continue;
+      const b = (src[k] && src[k].balances) || {};
+      const clean = {};
+      for (const id of Object.keys(b)) if (typeof b[id] === "number" && isFinite(b[id])) clean[id] = Math.round(b[id]);
+      out[k] = { balances: clean };
+    }
+    return { accounts: acc, days: out };
+  }
+  function load() {
+    try { const raw = localStorage.getItem(LS_KEY); if (raw) { const d = sanitize(JSON.parse(raw)); accounts = d.accounts; days = d.days; } } catch (e) {}
+    datesCache = null;
+  }
+  function persist() {
+    datesCache = null;
+    try { localStorage.setItem(LS_KEY, JSON.stringify({ accounts, days })); setStatus("저장됨 · 이 폰 안에만 보관됩니다"); }
+    catch (e) { setStatus("저장하지 못했습니다. 저장 공간을 확인해 주세요."); }
+  }
+  function setStatus(t) { $("status").textContent = t; }
+
+  // ---------- actions ----------
+  function setBalance(accId, value) {
+    if (!days[selDate]) days[selDate] = { balances: {} };
+    days[selDate].balances[accId] = value;
+    persist(); render();
+  }
+
+  // ---------- render ----------
+  let rendering = false;
+  function render() { rendering = true; try { renderInner(); } finally { rendering = false; } }
+  function renderInner() {
+    const isToday = selDate === todayStr();
+    $("dateText").textContent = niceDate(selDate);
+    $("todayTag").hidden = !isToday;
+    $("datePick").value = selDate;
+    $("datePick").max = todayStr();
+    $("nextDay").disabled = selDate >= todayStr();
+    $("totalLabel").textContent = isToday ? "오늘 총 잔액" : niceDate(selDate) + " 총 잔액";
+
+    const total = totalOn(selDate);
+    $("total").textContent = won(total || 0);
+    const prev = prevDayOf(selDate);
+    const prevTotal = prev ? totalOn(prev) : null;
+    const di = deltaInfo(total != null && prevTotal != null ? total - prevTotal : null);
+    const chip = $("totalDelta");
+    chip.className = "chip num " + di.cls;
+    chip.textContent = total == null ? "기록 없음" : (prev ? "전일 대비 " + di.text : "첫 기록");
+
+    renderAccounts(prev);
+    renderHistory();
+  }
+
+  function renderAccounts(prev) {
+    const list = $("acctList");
+    list.replaceChildren();
+    if (!accounts.length) {
+      list.append(el("div", { class: "empty" },
+        el("div", { text: "아직 등록된 계좌가 없습니다." }),
+        el("div", { text: "은행, 계좌명, 현재 잔액을 넣으면 총액과 매일의 증감이 계산됩니다. 마이너스 통장도 추가할 수 있어요." }),
+        el("button", { class: "btn primary", onclick: () => openSheet(null), text: "첫 계좌 추가" })));
+      return;
+    }
+    for (const a of accounts) {
+      const cur = balanceOn(a.id, selDate);
+      const before = prev ? balanceOn(a.id, prev) : null;
+      const isMinus = a.type === "minus";
+
+      const input = el("input", {
+        id: "amt-" + a.id, class: "num" + (cur && cur.value < 0 ? " neg" : ""),
+        type: "text", inputmode: isMinus ? "text" : "numeric", enterkeyhint: "done", autocomplete: "off", autocorrect: "off", spellcheck: "false",
+        "aria-label": a.bank + " " + a.name + " 잔액", placeholder: isMinus ? "-0" : "0",
+      });
+      input.value = cur ? signedFmt(cur.value) : "";
+      input.addEventListener("focus", () => { input.value = cleanTyping(input.value); input.select && input.select(); });
+      input.addEventListener("input", () => {
+        input.value = cleanTyping(input.value);
+        input.classList.toggle("neg", input.value.startsWith("-"));
+      });
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") input.blur(); });
+      input.addEventListener("blur", () => {
+        if (rendering) return;
+        const v = parseAmt(input.value);
+        if (v == null || (cur && cur.exact && cur.value === v)) { render(); return; }
+        setBalance(a.id, v);
+      });
+
+      let noteText = "";
+      if (!cur) noteText = "잔액을 입력하세요";
+      else if (!cur.exact) noteText = "이전 잔액 그대로";
+      const di = deltaInfo(cur && before ? cur.value - before.value : null);
+
+      list.append(el("div", { class: "acct" },
+        el("button", { class: "who", type: "button", onclick: () => openSheet(a), "aria-label": a.bank + " " + a.name + " 수정" },
+          el("span", { class: "badge", text: (a.bank || "?").slice(0, 2) }),
+          el("span", { class: "names" },
+            el("div", { class: "bank" }, document.createTextNode(a.bank), isMinus ? el("span", { class: "tag-minus", text: "마이너스" }) : null),
+            el("div", { class: "name", text: a.name }))),
+        el("div", { class: "amount" }, input, el("span", { class: "won", text: "원" })),
+        el("div", { class: "note", text: noteText }),
+        el("div", { class: "delta num " + di.cls, text: prev ? di.text : "" })
+      ));
+    }
+  }
+
+  function renderHistory() {
+    const ds = allDates();
+    const hist = $("histList");
+    const chart = $("chart");
+    hist.replaceChildren();
+    if (!ds.length) {
+      chart.hidden = true;
+      hist.append(el("div", { class: "empty", text: "잔액을 입력한 날마다 총액과 전일 대비 증감이 여기 쌓입니다." }));
+      return;
+    }
+    const totals = ds.map((d) => ({ d, t: totalOn(d) || 0 }));
+    drawChart(totals.slice(-60));
+    const stop = Math.max(0, totals.length - histLimit);
+    for (let i = totals.length - 1; i >= stop; i--) {
+      const { d, t } = totals[i];
+      const di = deltaInfo(i > 0 ? t - totals[i - 1].t : null);
+      const changed = Object.keys((days[d] || {}).balances || {}).filter((id) => accounts.some((a) => a.id === id)).length;
+      hist.append(el("button", { class: "hist-row" + (d === selDate ? " sel" : ""), type: "button", onclick: () => { selDate = d; render(); window.scrollTo({ top: 0 }); } },
+        el("span", { class: "d", text: niceDate(d) }),
+        el("span", { class: "t num", text: won(t) }),
+        el("span", { class: "s", text: changed ? "계좌 " + changed + "개 입력" : "입력 없음 · 이전 잔액 유지" }),
+        el("span", { class: "c num " + di.cls, text: i > 0 ? di.text : "첫 기록" })));
+    }
+    if (stop > 0) hist.append(el("button", { class: "more", type: "button", text: "더 보기 (" + stop + "일)", onclick: () => { histLimit += 60; render(); } }));
+  }
+
+  function drawChart(pts) {
+    const chart = $("chart");
+    if (pts.length < 2) { chart.hidden = true; return; }
+    chart.hidden = false;
+    const W = 300, H = 90, P = 6;
+    const vals = pts.map((p) => p.t);
+    let min = Math.min(...vals), max = Math.max(...vals);
+    const lo = min, hi = max;
+    if (min === max) { min -= 1; max += 1; }
+    const x = (i) => P + (i * (W - 2 * P)) / (pts.length - 1);
+    const y = (v) => P + (H - 2 * P) * (1 - (v - min) / (max - min));
+    const line = pts.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.t).toFixed(1)).join(" ");
+    const area = line + " L" + x(pts.length - 1).toFixed(1) + " " + (H - P) + " L" + x(0).toFixed(1) + " " + (H - P) + " Z";
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "총 잔액 추이");
+    const a = document.createElementNS(ns, "path"); a.setAttribute("d", area); a.setAttribute("fill", "var(--accent)"); a.setAttribute("fill-opacity", "0.12");
+    const l = document.createElementNS(ns, "path"); l.setAttribute("d", line); l.setAttribute("fill", "none"); l.setAttribute("stroke", "var(--accent)"); l.setAttribute("stroke-width", "2"); l.setAttribute("vector-effect", "non-scaling-stroke"); l.setAttribute("stroke-linejoin", "round");
+    svg.append(a, l);
+    chart.replaceChildren(
+      el("div", { class: "axis num" }, el("span", { text: "최고 " + won(hi) }), el("span", { text: "최저 " + won(lo) })),
+      svg,
+      el("div", { class: "axis" }, el("span", { text: niceDate(pts[0].d) }), el("span", { text: niceDate(pts[pts.length - 1].d) })));
+  }
+
+  // ---------- 계좌 추가 / 수정 ----------
+  function openSheet(acc) {
+    const scrim = $("scrim");
+    let type = acc ? acc.type : "normal";
+    const bank = el("input", { id: "f-bank", list: "banks", autocomplete: "off", placeholder: "예: 카카오뱅크" });
+    const name = el("input", { id: "f-name", autocomplete: "off", placeholder: "예: 생활비 통장" });
+    bank.value = acc ? acc.bank : ""; name.value = acc ? acc.name : "";
+    const amt = el("input", { id: "f-amt", type: "text", class: "num", placeholder: "0", autocomplete: "off", autocorrect: "off", spellcheck: "false" });
+    amt.addEventListener("input", () => {
+      const c = cleanTyping(amt.value);
+      const n = parseAmt(c);
+      amt.value = n == null ? (c === "-" ? "-" : "") : (c.startsWith("-") ? "-" : "") + fmt(Math.abs(n));
+    });
+    const segN = el("button", { type: "button", text: "일반 통장" });
+    const segM = el("button", { type: "button", text: "마이너스 통장" });
+    function syncSeg() {
+      segN.setAttribute("aria-pressed", type === "normal"); segM.setAttribute("aria-pressed", type === "minus");
+      amt.placeholder = type === "minus" ? "예: -3,000,000" : "0";
+      amt.inputMode = type === "minus" ? "text" : "numeric";
+    }
+    segN.addEventListener("click", () => { type = "normal"; syncSeg(); });
+    segM.addEventListener("click", () => { type = "minus"; syncSeg(); });
+    const err = el("div", { class: "err", hidden: true });
+
+    const amtField = acc ? null : el("div", { class: "field" },
+      el("label", { for: "f-amt", text: niceDate(selDate) + " 잔액 (원) · 마이너스는 앞에 - 입력" }), amt);
+
+    const confirmBox = el("div", { class: "confirm", hidden: true },
+      el("div", { text: "이 계좌를 목록과 총액 계산에서 지웁니다. 되돌릴 수 없습니다." }),
+      el("div", { class: "row-btns" },
+        el("button", { class: "btn quiet", type: "button", onclick: () => { confirmBox.hidden = true; }, text: "취소" }),
+        el("button", { class: "btn danger", type: "button", onclick: () => {
+          accounts = accounts.filter((x) => x.id !== acc.id);
+          for (const d of Object.keys(days)) delete (days[d].balances || {})[acc.id];
+          close(); persist(); render();
+        }, text: "삭제" })));
+
+    function save() {
+      const b = bank.value.trim(), n = name.value.trim();
+      if (!b || !n) { err.textContent = "은행과 계좌명을 모두 입력해 주세요."; err.hidden = false; return; }
+      if (acc) {
+        Object.assign(acc, { bank: b, name: n, type });
+        close(); persist(); render();
+      } else {
+        const a = { id: uid(), bank: b, name: n, type };
+        accounts.push(a);
+        const v = parseAmt(amt.value);
+        close();
+        if (v != null) setBalance(a.id, v); else { persist(); render(); }
+      }
+    }
+    function close() { scrim.hidden = true; scrim.replaceChildren(); }
+
+    const sheet = el("div", { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": acc ? "계좌 수정" : "계좌 추가" },
+      el("h3", { text: acc ? "계좌 수정" : "계좌 추가" }),
+      el("div", { class: "field" }, el("label", { for: "f-bank", text: "은행" }), bank),
+      el("div", { class: "field" }, el("label", { for: "f-name", text: "계좌명" }), name),
+      el("div", { class: "field" }, el("label", { text: "종류" }), el("div", { class: "seg" }, segN, segM)),
+      amtField,
+      acc ? el("div", { class: "label", text: "잔액은 목록에서 바로 수정하세요." }) : null,
+      err,
+      confirmBox,
+      el("div", { class: "row-btns" },
+        acc ? el("button", { class: "btn danger", type: "button", style: "margin-right:auto", onclick: () => { confirmBox.hidden = false; }, text: "계좌 삭제" }) : null,
+        el("button", { class: "btn quiet", type: "button", onclick: close, text: "취소" }),
+        el("button", { class: "btn primary", type: "button", onclick: save, text: acc ? "저장" : "추가" })));
+    syncSeg();
+    scrim.replaceChildren(sheet);
+    scrim.hidden = false;
+    scrim.onclick = (e) => { if (e.target === scrim) close(); };
+  }
+
+  // ---------- 백업 ----------
+  async function deliver(filename, text, mime) {
+    const blob = new Blob([text], { type: mime });
+    try {
+      const file = new File([blob], filename, { type: mime });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: filename }); return; }
+    } catch (err) { if (err && err.name === "AbortError") return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  $("exportBtn").addEventListener("click", () => {
+    const stamp = todayStr().replace(/-/g, "");
+    deliver("잔액일지-백업-" + stamp + ".json", JSON.stringify({ app: "balance", version: 1, accounts, days }), "application/json");
+  });
+  let pending = null;
+  $("importBtn").addEventListener("click", () => $("importFile").click());
+  $("importFile").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    try {
+      const raw = JSON.parse(await f.text());
+      if (!raw || raw.app !== "balance") throw new Error("not ours");
+      pending = sanitize(raw);
+      $("importMsg").textContent = "백업에 계좌 " + pending.accounts.length + "개, 기록 " + Object.keys(pending.days).length + "일이 있습니다. 지금 기록을 이 백업으로 바꿀까요? 되돌릴 수 없습니다.";
+      $("importConfirm").hidden = false;
+    } catch (_) { setStatus("백업 파일을 읽지 못했습니다. 이 앱에서 저장한 .json 파일인지 확인하세요."); }
+  });
+  $("importCancel").addEventListener("click", () => { pending = null; $("importConfirm").hidden = true; });
+  $("importOk").addEventListener("click", () => {
+    if (!pending) return;
+    accounts = pending.accounts; days = pending.days; pending = null;
+    $("importConfirm").hidden = true;
+    persist(); render();
+    setStatus("백업을 불러왔습니다.");
+  });
+
+  // ---------- wiring ----------
+  $("addBtn").addEventListener("click", () => openSheet(null));
+  $("prevDay").addEventListener("click", () => { selDate = shift(selDate, -1); render(); });
+  $("nextDay").addEventListener("click", () => { if (selDate < todayStr()) { selDate = shift(selDate, 1); render(); } });
+  $("datePick").addEventListener("change", (e) => { const v = e.target.value; if (v && v <= todayStr()) { selDate = v; render(); } });
+  // 앱을 다시 열었을 때 날짜가 바뀌었으면 오늘로
+  let lastToday = todayStr();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && todayStr() !== lastToday) {
+      if (selDate === lastToday) selDate = todayStr();
+      lastToday = todayStr(); render();
+    }
+  });
+
+  load();
+  render();
+  setStatus("이 폰 안에만 보관됩니다");
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+})();
+</script>
+</body>
+</html>
