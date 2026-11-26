@@ -1,5 +1,5 @@
 // 오프라인 캐시. 앱 파일을 바꾸면 VERSION을 올리세요.
-const VERSION = 'ledger-v2';
+const VERSION = 'ledger-v3';
 const FILES = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -156,6 +156,7 @@
     const fit = (n, f) => { const t = f(n); return t.length > 10 ? (n>0&&f===signed?'+':'') + short(n) : t; };
     $('sumIn').textContent = fit(tin, fmt); $('sumOut').textContent = fit(tout, fmt);
     const sn = $('sumNet'); sn.textContent = fit(net, signed); sn.className = cls(net);
+    renderCompare(nDays, dayIn, dayOut, dayNet);
 
     // daily
     const rows = []; let cum = 0;
@@ -220,6 +221,39 @@
     groupChart($('cMonth'), ms.map((_,m)=>String(m+1)), ms.map(x=>x.in), ms.map(x=>x.out), ms.map((_,m)=>`${viewY}년 ${m+1}월`));
 
     $('countInfo').textContent = `저장된 기록 ${entries.length.toLocaleString('ko-KR')}건`;
+  }
+
+  /* ---------- 1일 vs 오늘 ---------- */
+  function renderCompare(nDays, dayIn, dayOut, dayNet){
+    const isNow = viewY===today.getFullYear() && viewM===today.getMonth();
+    const b = isNow ? today.getDate() : nDays;           // 비교 끝날 (이번 달=오늘, 지난/다음 달=말일)
+    const bw = DOW[new Date(viewY, viewM, b).getDay()], aw = DOW[new Date(viewY, viewM, 1).getDay()];
+    $('cmpTitle').textContent = isNow ? '1일 → 오늘' : '1일 → 말일';
+    $('cmpA').textContent = '1일(' + aw + ')';
+    $('cmpB').textContent = (isNow ? '오늘 ' : '') + b + '일(' + bw + ')';
+    $('cmpSub').textContent = (viewM+1) + '월 1일과 ' + (viewM+1) + '월 ' + b + '일 비교';
+    let cumB = 0; for (let i=0;i<b;i++) cumB += dayNet[i];
+    // [항목, 1일 값, 끝날 값, 늘면 좋은가, 부호표시]
+    const rows = [
+      ['수입', dayIn[0], dayIn[b-1], true, false],
+      ['지출', dayOut[0], dayOut[b-1], false, false],
+      ['그날 순익', dayNet[0], dayNet[b-1], true, true],
+      ['누적 순익', dayNet[0], cumB, true, true]
+    ];
+    $('tCmp').innerHTML = rows.map(([name, a, v, upGood, sg], i) => {
+      const d = v - a;
+      const arrow = d > 0 ? '▲' : d < 0 ? '▼' : '';
+      const good = d === 0 ? 'zero' : ((d > 0) === upGood ? 'pos' : 'neg');
+      const pct = (a !== 0 && d !== 0) ? `<span class="delta">${d>0?'+':'−'}${Math.round(Math.abs(d)/Math.abs(a)*100).toLocaleString('ko-KR')}%</span>` : '';
+      const show = x => sg ? signed(x) : (x ? fmt(x) : '0');
+      return `<tr class="${i===3?'total':''}"><td>${name}</td>
+        <td class="num ${sg?cls(a):''}">${show(a)}</td>
+        <td class="num ${sg?cls(v):''}">${show(v)}</td>
+        <td class="num ${good}">${d===0?'변동 없음':arrow+' '+fmt(Math.abs(d))}${pct}</td></tr>`;
+    }).join('');
+    const note = $('cmpNote');
+    if (b === 1){ note.hidden = false; note.textContent = '오늘이 1일이라 아직 비교할 날이 없어요. 내일부터 증감이 보입니다.'; }
+    else { note.hidden = false; note.textContent = '누적 순익은 1일 하루 순익과 1일~' + b + '일 합계를 비교합니다. 파랑은 좋아진 것, 빨강은 나빠진 것이에요.'; }
   }
 
   /* ---------- actions ---------- */

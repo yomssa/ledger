@@ -65,6 +65,13 @@ input[type=date]{min-height:42px}
 .kind button[aria-pressed="true"].k-in{background:var(--in);color:#fff}
 .kind button[aria-pressed="true"].k-out{background:var(--out);color:#fff}
 .add{background:var(--accent);color:#fff;border-color:var(--accent);padding:11px;font-size:16px;font-weight:600}
+.cmp-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:12px 12px 4px}
+.cmp-head small{color:var(--muted);font-size:12px}
+.cmp td:first-child{color:var(--muted)}
+.cmp tr.total td{font-weight:700;border-top:2px solid var(--line)}
+.cmp tr.total td:first-child{color:var(--fg)}
+.delta{display:block;font-size:11px;font-family:var(--sans);opacity:.85}
+.cmp-note{margin:0;padding:0 12px 12px;font-size:12px;color:var(--muted)}
 .status{font-size:13px;color:var(--muted);min-height:1.2em;margin-top:-8px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .chart{padding:10px 6px 2px;border-bottom:1px solid var(--line)}
@@ -137,6 +144,14 @@ svg rect.hit{fill:transparent}
       <div class="tile"><span>이번 달 지출</span><strong id="sumOut" class="neg">0</strong></div>
       <div class="tile net"><span>누적 순익</span><strong id="sumNet" class="zero">0</strong></div>
     </div>
+    <section class="panel cmp" aria-labelledby="cmpTitle">
+      <div class="cmp-head"><h2 id="cmpTitle">1일 → 오늘</h2><small id="cmpSub"></small></div>
+      <table>
+        <thead><tr><th>항목</th><th id="cmpA">1일</th><th id="cmpB">오늘</th><th>증감</th></tr></thead>
+        <tbody id="tCmp"></tbody>
+      </table>
+      <p class="cmp-note" id="cmpNote" hidden></p>
+    </section>
     <form id="entry" autocomplete="off">
       <label>날짜<input id="fDate" type="date" required></label>
       <label>구분
