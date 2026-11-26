@@ -51,6 +51,7 @@ header.top .wrap { padding-block: 12px 12px; display: grid; gap: 10px; }
 .total-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .total { font-size: 30px; font-weight: 700; letter-spacing: -.01em; }
 .chip { font-size: 13px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--field); white-space: nowrap; }
+.month-row { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-top: 6px; font-size: 13px; color: var(--muted); }
 .up { color: var(--up); } .down { color: var(--down); } .flat { color: var(--muted); }
 
 .datebar { display: flex; align-items: center; gap: 8px; }
@@ -83,6 +84,7 @@ main .wrap { padding-top: 18px; padding-bottom: calc(40px + env(safe-area-inset-
 .won { color: var(--muted); font-size: 13px; }
 .acct .delta { grid-column: 2; text-align: right; font-size: 12px; }
 .acct .note { grid-column: 1; font-size: 12px; color: var(--muted); }
+.acct .mdelta { grid-column: 2; text-align: right; font-size: 12px; margin-top: -2px; }
 
 .empty { padding: 28px 18px; text-align: center; color: var(--muted); display: grid; gap: 12px; justify-items: center; line-height: 1.6; }
 .statusline { font-size: 12px; color: var(--muted); text-align: center; }
@@ -127,6 +129,10 @@ main .wrap { padding-top: 18px; padding-bottom: calc(40px + env(safe-area-inset-
       <div class="total-row">
         <div class="total num" id="total">0원</div>
         <div class="chip num flat" id="totalDelta">기록 없음</div>
+      </div>
+      <div class="month-row" id="monthRow" hidden>
+        <span class="num" id="monthBase"></span>
+        <span class="chip num flat" id="monthDelta"></span>
       </div>
     </div>
     <div class="datebar">
@@ -270,6 +276,16 @@ main .wrap { padding-top: 18px; padding-bottom: calc(40px + env(safe-area-inset-
     return shift(date, -1);
   }
 
+  // 이번 달 비교 기준일: 그 달 1일. 1일에 잔액이 없으면 그 달 첫 기록일.
+  function monthBaseOf(date) {
+    const first = date.slice(0, 8) + "01";
+    if (date === first) return null;
+    if (totalOn(first) != null) return first;
+    const d = sortedDates().find((x) => x > first && x < date);
+    return d || null;
+  }
+  function shortDate(ds) { const [, m, d] = ds.split("-").map(Number); return m + "월 " + d + "일"; }
+
   // ---------- storage (이 폰 안에만) ----------
   function sanitize(data) {
     const acc = Array.isArray(data && data.accounts) ? data.accounts.filter((a) => a && a.id && typeof a.bank === "string" && typeof a.name === "string")
@@ -324,11 +340,22 @@ main .wrap { padding-top: 18px; padding-bottom: calc(40px + env(safe-area-inset-
     chip.className = "chip num " + di.cls;
     chip.textContent = total == null ? "기록 없음" : (prev ? "전일 대비 " + di.text : "첫 기록");
 
-    renderAccounts(prev);
+    const mBase = total != null ? monthBaseOf(selDate) : null;
+    const mTotal = mBase ? totalOn(mBase) : null;
+    $("monthRow").hidden = mTotal == null;
+    if (mTotal != null) {
+      const mi = deltaInfo(total - mTotal);
+      $("monthBase").textContent = shortDate(mBase) + " " + won(mTotal) + " → " + (isToday ? "오늘" : shortDate(selDate));
+      const mc = $("monthDelta");
+      mc.className = "chip num " + mi.cls;
+      mc.textContent = shortDate(mBase).replace(/^\d+월 /, "") + " 대비 " + mi.text;
+    }
+
+    renderAccounts(prev, mBase);
     renderHistory();
   }
 
-  function renderAccounts(prev) {
+  function renderAccounts(prev, mBase) {
     const list = $("acctList");
     list.replaceChildren();
     if (!accounts.length) {
@@ -366,6 +393,8 @@ main .wrap { padding-top: 18px; padding-bottom: calc(40px + env(safe-area-inset-
       if (!cur) noteText = "잔액을 입력하세요";
       else if (!cur.exact) noteText = "이전 잔액 그대로";
       const di = deltaInfo(cur && before ? cur.value - before.value : null);
+      const mb = mBase ? balanceOn(a.id, mBase) : null;
+      const mi = deltaInfo(cur && mb ? cur.value - mb.value : null);
 
       list.append(el("div", { class: "acct" },
         el("button", { class: "who", type: "button", onclick: () => openSheet(a), "aria-label": a.bank + " " + a.name + " 수정" },
@@ -375,7 +404,8 @@ main .wrap { padding-top: 18px; padding-bottom: calc(40px + env(safe-area-inset-
             el("div", { class: "name", text: a.name }))),
         el("div", { class: "amount" }, input, el("span", { class: "won", text: "원" })),
         el("div", { class: "note", text: noteText }),
-        el("div", { class: "delta num " + di.cls, text: prev ? di.text : "" })
+        el("div", { class: "delta num " + di.cls, text: prev ? "전일 " + di.text : "" }),
+        mb && cur ? el("div", { class: "mdelta num " + mi.cls, text: shortDate(mBase).replace(/^\d+월 /, "") + " 대비 " + mi.text }) : null
       ));
     }
   }
