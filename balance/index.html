@@ -151,6 +151,10 @@ main .wrap { padding-top: 18px; padding-bottom: calc(40px + env(safe-area-inset-
       <div class="list" id="acctList"></div>
     </section>
     <section>
+      <div class="sec-head"><h2>월별 증감</h2></div>
+      <div class="list" id="monthList"></div>
+    </section>
+    <section>
       <div class="sec-head"><h2>일별 증감</h2></div>
       <div class="chart" id="chart" hidden></div>
       <div class="list" id="histList"></div>
@@ -352,7 +356,49 @@ main .wrap { padding-top: 18px; padding-bottom: calc(40px + env(safe-area-inset-
     }
 
     renderAccounts(prev, mBase);
+    renderMonths();
     renderHistory();
+  }
+
+  // 달마다: 1일 잔액(1일 기록이 없으면 그 달 첫 기록일) → 말일(이번 달은 오늘) 잔액
+  function monthSummaries() {
+    const ds = sortedDates();
+    if (!ds.length) return [];
+    const today = todayStr();
+    const out = [];
+    let [y, m] = ds[0].split("-").map(Number);
+    const [ty, tm] = today.split("-").map(Number);
+    while (y < ty || (y === ty && m <= tm)) {
+      const first = y + "-" + pad(m) + "-01";
+      const lastDay = new Date(y, m, 0).getDate();
+      const end = first.slice(0, 8) + pad(lastDay) < today ? first.slice(0, 8) + pad(lastDay) : today;
+      let base = totalOn(first) != null ? first : ds.find((x) => x > first && x <= end);
+      const endT = totalOn(end);
+      if (base && endT != null) out.push({ y, m, base, end, baseT: totalOn(base), endT, isCur: y === ty && m === tm });
+      if (++m > 12) { m = 1; y++; }
+    }
+    return out;
+  }
+  function renderMonths() {
+    const list = $("monthList");
+    list.replaceChildren();
+    const ms = monthSummaries();
+    if (!ms.length) {
+      list.append(el("div", { class: "empty", text: "잔액을 기록하면 달마다 1일 대비 얼마나 늘고 줄었는지 여기 보입니다." }));
+      return;
+    }
+    const thisYear = new Date().getFullYear();
+    for (let i = ms.length - 1; i >= 0; i--) {
+      const r = ms[i];
+      const di = deltaInfo(r.endT - r.baseT);
+      const title = (r.y !== thisYear ? r.y + "년 " : "") + r.m + "월" + (r.isCur ? " (진행 중)" : "");
+      const endLabel = r.isCur ? "오늘" : "말일";
+      list.append(el("button", { class: "hist-row" + (selDate.slice(0, 7) === r.end.slice(0, 7) ? " sel" : ""), type: "button",
+          onclick: () => { selDate = r.end; render(); window.scrollTo({ top: 0 }); } },
+        el("span", { class: "d", text: title }),
+        el("span", { class: "t num " + di.cls, text: r.endT === r.baseT ? "변동 없음" : (r.endT > r.baseT ? "+ " : "− ") + fmt(Math.abs(r.endT - r.baseT)) + "원" }),
+        el("span", { class: "s num", style: "grid-column: 1 / -1", text: shortDate(r.base) + " " + won(r.baseT) + " → " + endLabel + " " + won(r.endT) })));
+    }
   }
 
   function renderAccounts(prev, mBase) {
