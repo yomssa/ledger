@@ -114,6 +114,14 @@ main .wrap { padding-top: 18px; padding-bottom: calc(40px + env(safe-area-inset-
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--field); padding: 4px; border-radius: 12px; }
 .seg button { border: 0; padding: 9px; border-radius: 9px; background: transparent; font-weight: 600; color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.view-seg { width: 150px; }
+.view-seg button { padding: 6px; }
+.year-head { padding: 8px 14px; font-size: 13px; font-weight: 700; color: var(--muted); background: var(--field); border-top: 1px solid var(--line); }
+.year-head:first-child { border-top: 0; }
+.month-row-t { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.year-head + .month-row-t { border-top: 0; }
+.month-row-t .m { font-weight: 600; }
+.month-row-t .v { font-weight: 700; }
 .row-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .err { color: var(--up); font-size: 13px; }
 .confirm { background: var(--minus-bg); border-radius: 12px; padding: 12px; display: grid; gap: 10px; font-size: 14px; }
@@ -151,13 +159,19 @@ main .wrap { padding-top: 18px; padding-bottom: calc(40px + env(safe-area-inset-
       <div class="list" id="acctList"></div>
     </section>
     <section>
-      <div class="sec-head"><h2>월별 증감</h2></div>
-      <div class="list" id="monthList"></div>
-    </section>
-    <section>
-      <div class="sec-head"><h2>일별 증감</h2></div>
-      <div class="chart" id="chart" hidden></div>
-      <div class="list" id="histList"></div>
+      <div class="sec-head"><h2>기록</h2>
+        <div class="seg view-seg" role="group" aria-label="기록 보기">
+          <button type="button" id="viewDetail" aria-pressed="true">세부</button>
+          <button type="button" id="viewTotal" aria-pressed="false">토탈</button>
+        </div>
+      </div>
+      <div id="detailPane">
+        <div class="chart" id="chart" hidden></div>
+        <div class="list" id="histList"></div>
+      </div>
+      <div id="totalPane" hidden>
+        <div class="list" id="monthList"></div>
+      </div>
     </section>
     <section>
       <div class="sec-head"><h2>백업</h2></div>
@@ -379,25 +393,24 @@ main .wrap { padding-top: 18px; padding-bottom: calc(40px + env(safe-area-inset-
     }
     return out;
   }
+  // 토탈: 연도별로 묶어 달마다 1일 대비 증감만
   function renderMonths() {
     const list = $("monthList");
     list.replaceChildren();
     const ms = monthSummaries();
     if (!ms.length) {
-      list.append(el("div", { class: "empty", text: "잔액을 기록하면 달마다 1일 대비 얼마나 늘고 줄었는지 여기 보입니다." }));
+      list.append(el("div", { class: "empty", text: "잔액을 기록하면 달마다 얼마나 늘고 줄었는지 여기 보입니다." }));
       return;
     }
-    const thisYear = new Date().getFullYear();
+    let year = null;
     for (let i = ms.length - 1; i >= 0; i--) {
       const r = ms[i];
-      const di = deltaInfo(r.endT - r.baseT);
-      const title = (r.y !== thisYear ? r.y + "년 " : "") + r.m + "월" + (r.isCur ? " (진행 중)" : "");
-      const endLabel = r.isCur ? "오늘" : "말일";
-      list.append(el("button", { class: "hist-row" + (selDate.slice(0, 7) === r.end.slice(0, 7) ? " sel" : ""), type: "button",
-          onclick: () => { selDate = r.end; render(); window.scrollTo({ top: 0 }); } },
-        el("span", { class: "d", text: title }),
-        el("span", { class: "t num " + di.cls, text: r.endT === r.baseT ? "변동 없음" : (r.endT > r.baseT ? "+ " : "− ") + fmt(Math.abs(r.endT - r.baseT)) + "원" }),
-        el("span", { class: "s num", style: "grid-column: 1 / -1", text: shortDate(r.base) + " " + won(r.baseT) + " → " + endLabel + " " + won(r.endT) })));
+      if (r.y !== year) { year = r.y; list.append(el("div", { class: "year-head", text: r.y + "년" })); }
+      const d = r.endT - r.baseT;
+      const cls = d > 0 ? "up" : d < 0 ? "down" : "flat";
+      list.append(el("div", { class: "month-row-t" },
+        el("span", { class: "m", text: r.m + "월" }),
+        el("span", { class: "v num " + cls, text: d === 0 ? "0원" : (d > 0 ? "+" : "−") + fmt(Math.abs(d)) + "원" })));
     }
   }
 
@@ -617,6 +630,18 @@ main .wrap { padding-top: 18px; padding-bottom: calc(40px + env(safe-area-inset-
     persist(); render();
     setStatus("백업을 불러왔습니다.");
   });
+
+  // ---------- 세부 / 토탈 ----------
+  function setView(v) {
+    $("viewDetail").setAttribute("aria-pressed", v === "detail");
+    $("viewTotal").setAttribute("aria-pressed", v === "total");
+    $("detailPane").hidden = v !== "detail";
+    $("totalPane").hidden = v !== "total";
+    try { localStorage.setItem("balance-view", v); } catch (e) {}
+  }
+  $("viewDetail").addEventListener("click", () => setView("detail"));
+  $("viewTotal").addEventListener("click", () => setView("total"));
+  try { if (localStorage.getItem("balance-view") === "total") setView("total"); } catch (e) {}
 
   // ---------- wiring ----------
   $("addBtn").addEventListener("click", () => openSheet(null));
